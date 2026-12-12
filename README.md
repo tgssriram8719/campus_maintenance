@@ -82,6 +82,20 @@ A full-stack campus facilities operations app with a **Next.js (App Router, Type
    - Without `NEXT_PUBLIC_API_URL`, the deployed Vercel app automatically launches in **Interactive Demo Mode** (stored in browser `localStorage`) and allows connecting a live API URL anytime via the UI.
 5. Click **Deploy**.
 
+## Deploy Flask Backend on Render
+
+This repository includes a `render.yaml` Blueprint for deploying `backend/` on Render's free tier (supporting both PostgreSQL `DATABASE_URL` such as Neon/Render Postgres and MySQL):
+
+1. Open [Render Dashboard](https://dashboard.render.com/) -> **New +** -> **Blueprint** (or **Web Service**) and select `tgssriram8719/campus_maintenance` (branch `v2/live-database`).
+2. Render auto-loads `render.yaml`:
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `gunicorn --chdir backend app:app --bind 0.0.0.0:$PORT`
+   - **Health Check Path:** `/health`
+3. Set **`DATABASE_URL`** in Render Environment Variables (e.g., your Neon Postgres `DATABASE_URL` or a cloud `mysql://...` connection string).
+4. Once Render finishes deploying, copy your `https://....onrender.com` URL and either:
+   - Paste it into **Backend Connection -> Flask API** in the Vercel frontend, or
+   - Set `NEXT_PUBLIC_API_URL=https://your-service.onrender.com` in Vercel Environment Variables.
+
 ## API
 
 Valid statuses are `open`, `in_progress`, and `resolved`.

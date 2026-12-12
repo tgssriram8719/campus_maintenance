@@ -1,38 +1,44 @@
-
-from database import get_db_connection
+from database import ensure_schema, get_db_connection, is_postgres, open_dict_cursor
 
 
 # Create a maintenance request
 def create_maintenance_request(location, description):
-
+    ensure_schema()
     connection = get_db_connection()
     cursor = None
 
     try:
-        cursor = connection.cursor(dictionary=True)
+        cursor = open_dict_cursor(connection)
 
-        query = """
-            INSERT INTO maintenance_requests
-            (location, description)
-            VALUES (%s, %s)
-        """
-
-        cursor.execute(query, (location, description))
-
-        request_id = cursor.lastrowid
-
-        cursor.execute(
-            """
-            SELECT * FROM maintenance_requests
-            WHERE request_id = %s
-            """,
-            (request_id,)
-        )
-
-        saved_request = cursor.fetchone()
+        if is_postgres():
+            cursor.execute(
+                """
+                INSERT INTO maintenance_requests (location, description)
+                VALUES (%s, %s)
+                RETURNING request_id, location, description, status
+                """,
+                (location, description),
+            )
+            saved_request = dict(cursor.fetchone())
+        else:
+            cursor.execute(
+                """
+                INSERT INTO maintenance_requests (location, description)
+                VALUES (%s, %s)
+                """,
+                (location, description),
+            )
+            request_id = cursor.lastrowid
+            cursor.execute(
+                """
+                SELECT * FROM maintenance_requests
+                WHERE request_id = %s
+                """,
+                (request_id,),
+            )
+            saved_request = cursor.fetchone()
 
         connection.commit()
-
         return saved_request
 
     except Exception:
@@ -42,66 +48,60 @@ def create_maintenance_request(location, description):
     finally:
         if cursor is not None:
             cursor.close()
-
         connection.close()
 
 
 # Retrieve all requests or filter by status
 def get_maintenance_requests(status=None):
-
+    ensure_schema()
     connection = get_db_connection()
     cursor = None
 
     try:
-        cursor = connection.cursor(dictionary=True)
+        cursor = open_dict_cursor(connection)
 
         if status is None:
-
-            query = """
+            cursor.execute(
+                """
                 SELECT * FROM maintenance_requests
                 ORDER BY request_id
-            """
-
-            cursor.execute(query)
-
+                """
+            )
         else:
-
-            query = """
+            cursor.execute(
+                """
                 SELECT * FROM maintenance_requests
                 WHERE status = %s
                 ORDER BY request_id
-            """
+                """,
+                (status,),
+            )
 
-            cursor.execute(query, (status,))
-
-        records = cursor.fetchall()
-
+        records = [dict(row) for row in cursor.fetchall()]
         return records
 
     finally:
         if cursor is not None:
             cursor.close()
-
         connection.close()
 
 
 # Update maintenance request status
 def update_maintenance_status(request_id, status):
-
+    ensure_schema()
     connection = get_db_connection()
     cursor = None
 
     try:
-        cursor = connection.cursor(dictionary=True)
+        cursor = open_dict_cursor(connection)
 
-        # Check whether the request exists
         cursor.execute(
             """
             SELECT * FROM maintenance_requests
             WHERE request_id = %s
             FOR UPDATE
             """,
-            (request_id,)
+            (request_id,),
         )
 
         existing_request = cursor.fetchone()
@@ -110,29 +110,25 @@ def update_maintenance_status(request_id, status):
             connection.rollback()
             return None
 
-        # Update only the status
         cursor.execute(
             """
             UPDATE maintenance_requests
             SET status = %s
             WHERE request_id = %s
             """,
-            (status, request_id)
+            (status, request_id),
         )
 
-        # Retrieve the updated record
         cursor.execute(
             """
             SELECT * FROM maintenance_requests
             WHERE request_id = %s
             """,
-            (request_id,)
+            (request_id,),
         )
 
-        updated_request = cursor.fetchone()
-
+        updated_request = dict(cursor.fetchone())
         connection.commit()
-
         return updated_request
 
     except Exception:
@@ -142,5 +138,4 @@ def update_maintenance_status(request_id, status):
     finally:
         if cursor is not None:
             cursor.close()
-
         connection.close()
