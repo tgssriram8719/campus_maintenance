@@ -20,10 +20,16 @@ A Flask REST API for creating, listing, filtering, and updating campus maintenan
    pip install -r requirements.txt
    ```
 
-2. Create the database and table from the project root:
+2. From the project root, create the database and table:
+
+   ```powershell
+   # Windows PowerShell
+   Get-Content .\backend\schema.sql | mysql -u root -p
+   ```
 
    ```bash
-   mysql -u root -p < schema.sql
+   # macOS/Linux
+   mysql -u root -p < backend/schema.sql
    ```
 
 3. Configure the database connection using environment variables:
