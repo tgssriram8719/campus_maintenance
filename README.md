@@ -121,7 +121,7 @@ Open `http://localhost:3000` in your browser:
 
 ## Deploying the Flask Backend on Render (Optional)
 
-This repository includes [render.yaml](file:///c:/Users/T%20G%20S%20Sri%20Ram/Downloads/Campus_maintanance/render.yaml) to deploy `backend/` on Render's free tier:
+This repository includes [render.yaml](render.yaml) to deploy `backend/` on Render's free tier:
 
 1. In [Render Dashboard](https://dashboard.render.com/), click **New +** → **Blueprint** and select `tgssriram8719/campus_maintenance` (branch `v2/live-database`).
 2. Render configures:
