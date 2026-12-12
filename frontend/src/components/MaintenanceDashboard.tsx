@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2,
   CheckCircle2,
+  Cloud,
   Database,
   Info,
   Server,
@@ -23,6 +24,7 @@ import {
   ViewMode,
 } from "@/types/maintenance";
 import {
+  CLOUD_API_BASE,
   checkBackendHealth,
   createDemoRequest,
   createLiveRequest,
@@ -47,6 +49,13 @@ interface ToastMessage {
   id: number;
   type: "success" | "error";
   text: string;
+}
+
+function resolveApiBaseUrl(
+  mode: DataSourceMode,
+  customApiUrl: string
+): string {
+  return mode === "cloud" ? CLOUD_API_BASE : customApiUrl;
 }
 
 export function MaintenanceDashboard() {
@@ -89,8 +98,7 @@ export function MaintenanceDashboard() {
 
       if (targetMode === "demo") {
         const all = fetchDemoRequests();
-        const filtered =
-          filter === "all" ? all : fetchDemoRequests(filter);
+        const filtered = filter === "all" ? all : fetchDemoRequests(filter);
         setAllRequests(all);
         setVisibleRequests(filtered);
         setIsBackendHealthy(true);
@@ -99,7 +107,8 @@ export function MaintenanceDashboard() {
         return;
       }
 
-      const health = await checkBackendHealth(targetUrl);
+      const activeBaseUrl = resolveApiBaseUrl(targetMode, targetUrl);
+      const health = await checkBackendHealth(activeBaseUrl);
       setIsBackendHealthy(health.ok);
       setHealthMessage(health.message);
 
@@ -111,10 +120,10 @@ export function MaintenanceDashboard() {
 
       try {
         const [all, filtered] = await Promise.all([
-          fetchLiveRequests(targetUrl),
+          fetchLiveRequests(activeBaseUrl),
           filter === "all"
             ? Promise.resolve(null)
-            : fetchLiveRequests(targetUrl, filter),
+            : fetchLiveRequests(activeBaseUrl, filter),
         ]);
         setAllRequests(all);
         setVisibleRequests(filtered ?? all);
@@ -143,23 +152,37 @@ export function MaintenanceDashboard() {
         return;
       }
 
+      if (savedMode === "cloud") {
+        setMode("cloud");
+        await loadData("cloud", defaultUrl, "all");
+        return;
+      }
+
       if (savedMode === "live" && defaultUrl) {
         setMode("live");
         await loadData("live", defaultUrl, "all");
         return;
       }
 
-      // Auto-detect on first visit: try live API if URL is configured or on localhost
+      // 1. Prefer built-in Neon Postgres (/api/health) when provisioned
+      const cloudProbe = await checkBackendHealth(CLOUD_API_BASE);
+      if (cloudProbe.ok) {
+        setMode("cloud");
+        await loadData("cloud", defaultUrl, "all");
+        return;
+      }
+
+      // 2. Otherwise check configured or local Flask API
       if (envUrl || isLocalHostname()) {
-        const probe = await checkBackendHealth(defaultUrl);
-        if (probe.ok) {
+        const liveProbe = await checkBackendHealth(defaultUrl);
+        if (liveProbe.ok) {
           setMode("live");
           await loadData("live", defaultUrl, "all");
           return;
         }
       }
 
-      // Fall back cleanly to Interactive Demo Mode when no live Flask server is reachable
+      // 3. Fall back cleanly to Interactive Demo Mode
       setMode("demo");
       await loadData("demo", defaultUrl, "all");
     };
@@ -182,7 +205,7 @@ export function MaintenanceDashboard() {
       const created =
         mode === "demo"
           ? createDemoRequest(payload)
-          : await createLiveRequest(apiUrl, payload);
+          : await createLiveRequest(resolveApiBaseUrl(mode, apiUrl), payload);
 
       setAllRequests((prev) => [...prev, created]);
       if (activeFilter === "all" || activeFilter === created.status) {
@@ -206,7 +229,11 @@ export function MaintenanceDashboard() {
       const updated =
         mode === "demo"
           ? updateDemoRequestStatus(requestId, nextStatus)
-          : await updateLiveRequestStatus(apiUrl, requestId, nextStatus);
+          : await updateLiveRequestStatus(
+              resolveApiBaseUrl(mode, apiUrl),
+              requestId,
+              nextStatus
+            );
 
       setAllRequests((prev) =>
         prev.map((item) => (item.request_id === requestId ? updated : item))
@@ -244,12 +271,13 @@ export function MaintenanceDashboard() {
     saveMode(nextMode);
     saveCustomApiUrl(nextApiUrl);
     await loadData(nextMode, nextApiUrl, activeFilter);
-    showToast(
-      "success",
-      nextMode === "live"
-        ? "Switched to Live Flask API mode"
-        : "Switched to Interactive Demo mode"
-    );
+    const label =
+      nextMode === "cloud"
+        ? "Neon Cloud Postgres"
+        : nextMode === "live"
+          ? "Live Flask API"
+          : "Interactive Demo";
+    showToast("success", `Switched to ${label} mode`);
   };
 
   const handleResetDemoData = () => {
@@ -332,8 +360,13 @@ export function MaintenanceDashboard() {
             >
               {mode === "demo" ? (
                 <>
-                  <Database className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <Database className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   <span className="hidden sm:inline">Demo Mode</span>
+                </>
+              ) : mode === "cloud" && isBackendHealthy ? (
+                <>
+                  <Cloud className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">Live DB (Neon)</span>
                 </>
               ) : isBackendHealthy ? (
                 <>
@@ -343,7 +376,7 @@ export function MaintenanceDashboard() {
               ) : (
                 <>
                   <WifiOff className="h-3.5 w-3.5 text-rose-500" />
-                  <span className="hidden sm:inline">API Offline</span>
+                  <span className="hidden sm:inline">Database Offline</span>
                 </>
               )}
               <Settings2 className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
@@ -361,7 +394,7 @@ export function MaintenanceDashboard() {
               <Info className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400 mt-0.5 sm:mt-0" />
               <p>
                 Running in <strong>Interactive Demo Mode</strong> (persisted in your browser).
-                Connect your Flask + MySQL backend anytime to sync live database records.
+                Switch to <strong>Neon Cloud</strong> or your <strong>Flask + MySQL</strong> API anytime.
               </p>
             </div>
             <button
@@ -369,7 +402,7 @@ export function MaintenanceDashboard() {
               onClick={() => setIsSettingsOpen(true)}
               className="self-start sm:self-auto shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
             >
-              Connect Flask API
+              Connect Database
             </button>
           </div>
         ) : connectionError ? (
@@ -380,9 +413,11 @@ export function MaintenanceDashboard() {
             <div className="flex items-start sm:items-center gap-2.5">
               <Server className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5 sm:mt-0" />
               <p>
-                Could not reach Flask API at{" "}
-                <code className="font-mono font-semibold">{apiUrl || "(unset)"}</code>:{" "}
-                {connectionError}.
+                Could not reach{" "}
+                <code className="font-mono font-semibold">
+                  {mode === "cloud" ? CLOUD_API_BASE : apiUrl || "(unset)"}
+                </code>
+                : {connectionError}.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -446,9 +481,11 @@ export function MaintenanceDashboard() {
         <div className="mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 py-4 text-xs text-slate-500 dark:text-slate-400">
           <span>
             Campus Maintenance Tracker ·{" "}
-            {mode === "live"
-              ? `Flask API (${healthMessage})`
-              : "Interactive Demo Mode"}
+            {mode === "cloud"
+              ? `Neon Cloud Postgres (${healthMessage})`
+              : mode === "live"
+                ? `Flask API (${healthMessage})`
+                : "Interactive Demo Mode"}
           </span>
           <span className="font-mono text-[11px]">
             Endpoints: GET /requests · POST /requests · PATCH /requests/:id/status

@@ -2,7 +2,7 @@ export type RequestStatus = "open" | "in_progress" | "resolved";
 
 export type FilterStatus = "all" | RequestStatus;
 
-export type DataSourceMode = "live" | "demo";
+export type DataSourceMode = "cloud" | "live" | "demo";
 
 export type ViewMode = "list" | "board";
 

@@ -1,16 +1,18 @@
 import {
   ALLOWED_STATUSES,
   CreateMaintenancePayload,
-  DESCRIPTION_MAX_LENGTH,
+  DataSourceMode,
   HealthCheckResult,
-  LOCATION_MAX_LENGTH,
   MaintenanceRequest,
   RequestStatus,
 } from "@/types/maintenance";
+import { validateMaintenanceInput } from "@/lib/validation";
 
 const DEMO_STORAGE_KEY = "campus_maintenance_demo_requests_v1";
 const API_URL_STORAGE_KEY = "campus_maintenance_api_url";
 const MODE_STORAGE_KEY = "campus_maintenance_mode";
+
+export const CLOUD_API_BASE = "/api";
 
 export const DEMO_SEED_REQUESTS: MaintenanceRequest[] = [
   {
@@ -88,37 +90,18 @@ export function saveCustomApiUrl(url: string): void {
   }
 }
 
-export function getSavedMode(): "live" | "demo" | null {
+export function getSavedMode(): DataSourceMode | null {
   if (typeof window === "undefined") return null;
   const mode = window.localStorage.getItem(MODE_STORAGE_KEY);
-  return mode === "live" || mode === "demo" ? mode : null;
+  return mode === "cloud" || mode === "live" || mode === "demo" ? mode : null;
 }
 
-export function saveMode(mode: "live" | "demo"): void {
+export function saveMode(mode: DataSourceMode): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(MODE_STORAGE_KEY, mode);
 }
 
-export function validateRequestInput(
-  payload: CreateMaintenancePayload
-): string | null {
-  const location = payload.location.trim();
-  const description = payload.description.trim();
-
-  if (!location) {
-    return "Location is required and must be text";
-  }
-  if (!description) {
-    return "Description is required and must be text";
-  }
-  if (location.length > LOCATION_MAX_LENGTH) {
-    return `Location cannot exceed ${LOCATION_MAX_LENGTH} characters`;
-  }
-  if (description.length > DESCRIPTION_MAX_LENGTH) {
-    return `Description cannot exceed ${DESCRIPTION_MAX_LENGTH} characters`;
-  }
-  return null;
-}
+export const validateRequestInput = validateMaintenanceInput;
 
 async function parseJsonResponse<T>(response: Response): Promise<T> {
   const contentType = response.headers.get("content-type") ?? "";
@@ -145,7 +128,7 @@ export async function checkBackendHealth(
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4500);
+  const timeout = setTimeout(() => controller.abort(), 5000);
 
   try {
     const response = await fetch(`${normalized}/health`, {
@@ -156,15 +139,15 @@ export async function checkBackendHealth(
     const data = await parseJsonResponse<{ message?: string }>(response);
     return {
       ok: true,
-      message: data?.message ?? "MySQL connected successfully",
+      message: data?.message ?? "Database connected successfully",
     };
   } catch (err) {
     const message =
       err instanceof Error && err.name === "AbortError"
-        ? "Connection timed out after 4.5s"
+        ? "Connection timed out after 5s"
         : err instanceof Error
           ? err.message
-          : "Unable to reach Flask API";
+          : "Unable to reach backend API";
     return { ok: false, message };
   } finally {
     clearTimeout(timeout);
