@@ -6,12 +6,17 @@ import {
   CreateMaintenancePayload,
   DESCRIPTION_MAX_LENGTH,
   LOCATION_MAX_LENGTH,
+  MaintenanceRequest,
 } from "@/types/maintenance";
 import { validateRequestInput } from "@/lib/maintenanceApi";
 
 interface CreateRequestFormProps {
-  onSubmit: (payload: CreateMaintenancePayload) => Promise<void>;
+  onSubmit: (
+    payload: CreateMaintenancePayload
+  ) => Promise<MaintenanceRequest | void>;
   isSubmitting: boolean;
+  title?: string;
+  subtitle?: string;
 }
 
 const LOCATION_PRESETS = [
@@ -23,9 +28,30 @@ const LOCATION_PRESETS = [
   "Admin Office",
 ];
 
+const ISSUE_TEMPLATES = [
+  {
+    label: "Lighting / Power",
+    template: "Flickering or non-working ceiling lights / power outlet",
+  },
+  {
+    label: "Water / Plumbing",
+    template: "Water leakage or blocked sink / dispenser valve issue",
+  },
+  {
+    label: "HVAC / Cooling",
+    template: "Air conditioning not cooling or thermostat unresponsive",
+  },
+  {
+    label: "Projector / Lab",
+    template: "Projector display / lab equipment connection fault",
+  },
+];
+
 export function CreateRequestForm({
   onSubmit,
   isSubmitting,
+  title = "Report a Campus Issue",
+  subtitle = "Pick a location and issue type or type your own details.",
 }: CreateRequestFormProps) {
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
@@ -41,7 +67,10 @@ export function CreateRequestForm({
 
     setFormError(null);
     try {
-      await onSubmit({ location: location.trim(), description: description.trim() });
+      await onSubmit({
+        location: location.trim(),
+        description: description.trim(),
+      });
       setLocation("");
       setDescription("");
     } catch (err) {
@@ -56,22 +85,20 @@ export function CreateRequestForm({
       aria-labelledby="create-request-heading"
       className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
-            <Sparkles className="h-3 w-3" aria-hidden="true" />
-            New Work Order
-          </span>
-          <h2
-            id="create-request-heading"
-            className="mt-2 text-lg font-semibold tracking-tight text-slate-900 dark:text-white"
-          >
-            Report a Campus Issue
-          </h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Log broken fixtures, HVAC faults, plumbing leaks, or lab equipment issues.
-          </p>
-        </div>
+      <div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+          <Sparkles className="h-3 w-3" aria-hidden="true" />
+          New Work Order
+        </span>
+        <h2
+          id="create-request-heading"
+          className="mt-2 text-lg font-semibold tracking-tight text-slate-900 dark:text-white"
+        >
+          {title}
+        </h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          {subtitle}
+        </p>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
@@ -121,7 +148,11 @@ export function CreateRequestForm({
                   setLocation(preset);
                   if (formError) setFormError(null);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300"
+                className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                  location === preset
+                    ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-300"
+                    : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300"
+                }`}
               >
                 {preset}
               </button>
@@ -147,6 +178,23 @@ export function CreateRequestForm({
               {description.length}/{DESCRIPTION_MAX_LENGTH}
             </span>
           </div>
+
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {ISSUE_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.label}
+                type="button"
+                onClick={() => {
+                  setDescription(tpl.template);
+                  if (formError) setFormError(null);
+                }}
+                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300"
+              >
+                + {tpl.label}
+              </button>
+            ))}
+          </div>
+
           <textarea
             id="description-input"
             rows={4}
@@ -157,7 +205,7 @@ export function CreateRequestForm({
               if (formError) setFormError(null);
             }}
             placeholder="Describe what needs repair, exact room/landmark, and urgency..."
-            className="mt-1.5 w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="mt-2 w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
 
@@ -177,13 +225,10 @@ export function CreateRequestForm({
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>{isSubmitting ? "Submitting Ticket..." : "Submit Maintenance Request"}</span>
+          <span>
+            {isSubmitting ? "Submitting Ticket..." : "Submit Maintenance Request"}
+          </span>
         </button>
-
-        <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">
-          New requests automatically enter the queue with status{" "}
-          <span className="font-mono text-slate-600 dark:text-slate-300">open</span>.
-        </p>
       </form>
     </section>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   ALLOWED_STATUSES,
   FilterStatus,
@@ -13,6 +14,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import {
   ArrowUpDown,
   Columns3,
+  GripVertical,
   Inbox,
   List,
   Loader2,
@@ -34,7 +36,11 @@ interface RequestQueueProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   updatingId: number | null;
-  onUpdateStatus: (requestId: number, status: RequestStatus) => Promise<void>;
+  onUpdateStatus: (
+    requestId: number,
+    status: RequestStatus
+  ) => Promise<MaintenanceRequest | null | void>;
+  onSelectRequest?: (request: MaintenanceRequest) => void;
   onRefresh: () => void;
   isLoading: boolean;
 }
@@ -53,10 +59,16 @@ function StatusSelector({
 }: {
   request: MaintenanceRequest;
   isUpdating: boolean;
-  onUpdateStatus: (requestId: number, status: RequestStatus) => Promise<void>;
+  onUpdateStatus: (
+    requestId: number,
+    status: RequestStatus
+  ) => Promise<MaintenanceRequest | null | void>;
 }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-950/70 p-1">
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-950/70 p-1"
+    >
       {ALLOWED_STATUSES.map((statusOption) => {
         const meta = STATUS_META[statusOption];
         const isCurrent = request.status === statusOption;
@@ -66,7 +78,7 @@ function StatusSelector({
             key={statusOption}
             type="button"
             disabled={isUpdating || isCurrent}
-            onClick={() => onUpdateStatus(request.request_id, statusOption)}
+            onClick={() => void onUpdateStatus(request.request_id, statusOption)}
             title={`Set status to ${meta.label}`}
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               isCurrent
@@ -107,9 +119,25 @@ export function RequestQueue({
   onViewModeChange,
   updatingId,
   onUpdateStatus,
+  onSelectRequest,
   onRefresh,
   isLoading,
 }: RequestQueueProps) {
+  const [draggedId, setDraggedId] = useState<number | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<RequestStatus | null>(
+    null
+  );
+
+  const handleDropOnColumn = async (targetStatus: RequestStatus) => {
+    if (draggedId === null) return;
+    const item = requests.find((r) => r.request_id === draggedId);
+    setDraggedId(null);
+    setDragOverColumn(null);
+    if (item && item.status !== targetStatus) {
+      await onUpdateStatus(item.request_id, targetStatus);
+    }
+  };
+
   return (
     <section
       aria-labelledby="work-order-queue-heading"
@@ -123,15 +151,16 @@ export function RequestQueue({
               id="work-order-queue-heading"
               className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white"
             >
-              Maintenance Queue
+              Admin Dispatch Queue
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Filter by status, search campus locations, and update repair progress.
+              {viewMode === "board"
+                ? "Drag and drop cards between columns or click a ticket to inspect."
+                : "Click a ticket to inspect progress, or update statuses directly."}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* View Mode Toggle */}
             <div
               role="group"
               aria-label="Queue layout view"
@@ -161,7 +190,7 @@ export function RequestQueue({
                 }`}
               >
                 <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Board</span>
+                <span>Kanban</span>
               </button>
             </div>
 
@@ -285,7 +314,7 @@ export function RequestQueue({
           <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
             {searchQuery || activeFilter !== "all"
               ? "Try clearing your search query or switching to the All filter tab."
-              : "Submit your first campus maintenance ticket using the form on the left."}
+              : "Work orders submitted from the User Dashboard will appear here."}
           </p>
           {(searchQuery || activeFilter !== "all") && (
             <button
@@ -305,7 +334,8 @@ export function RequestQueue({
           {requests.map((req) => (
             <article
               key={req.request_id}
-              className="flex flex-col gap-3 p-4 sm:p-5 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+              onClick={() => onSelectRequest?.(req)}
+              className="flex flex-col gap-3 p-4 sm:p-5 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1.5">
@@ -345,11 +375,25 @@ export function RequestQueue({
             const columnItems = requests.filter(
               (item) => item.status === columnStatus
             );
+            const isOver = dragOverColumn === columnStatus;
 
             return (
               <div
                 key={columnStatus}
-                className="flex flex-col rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-3.5"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverColumn(columnStatus);
+                }}
+                onDragLeave={() => setDragOverColumn(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void handleDropOnColumn(columnStatus);
+                }}
+                className={`flex flex-col rounded-2xl border p-3.5 transition ${
+                  isOver
+                    ? "border-indigo-500 bg-indigo-50/40 dark:border-indigo-400 dark:bg-indigo-950/30 ring-2 ring-indigo-500/20"
+                    : "border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/80"
+                }`}
               >
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
@@ -366,21 +410,36 @@ export function RequestQueue({
                   </span>
                 </div>
 
-                <div className="mt-3 space-y-2.5 flex-1">
+                <div className="mt-3 space-y-2.5 flex-1 min-h-32">
                   {columnItems.length === 0 ? (
                     <p className="py-8 text-center text-xs text-slate-400">
-                      No {meta.label.toLowerCase()} tickets
+                      Drop a ticket here to mark {meta.label.toLowerCase()}
                     </p>
                   ) : (
                     columnItems.map((req) => (
                       <article
                         key={req.request_id}
-                        className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-2.5"
+                        draggable={updatingId !== req.request_id}
+                        onDragStart={() => setDraggedId(req.request_id)}
+                        onDragEnd={() => {
+                          setDraggedId(null);
+                          setDragOverColumn(null);
+                        }}
+                        onClick={() => onSelectRequest?.(req)}
+                        className={`rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-2.5 cursor-grab active:cursor-grabbing transition hover:border-indigo-300 dark:hover:border-indigo-700 ${
+                          draggedId === req.request_id ? "opacity-50" : ""
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                            #{req.request_id}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <GripVertical
+                              className="h-3.5 w-3.5 text-slate-400"
+                              aria-hidden="true"
+                            />
+                            <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                              #{req.request_id}
+                            </span>
+                          </div>
                           <StatusBadge status={req.status} size="sm" />
                         </div>
 
@@ -396,7 +455,10 @@ export function RequestQueue({
                           {req.description}
                         </p>
 
-                        <div className="pt-1 flex flex-wrap gap-1">
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="pt-1 flex flex-wrap gap-1"
+                        >
                           {ALLOWED_STATUSES.filter((s) => s !== req.status).map(
                             (targetStatus) => (
                               <button
@@ -404,7 +466,7 @@ export function RequestQueue({
                                 type="button"
                                 disabled={updatingId === req.request_id}
                                 onClick={() =>
-                                  onUpdateStatus(req.request_id, targetStatus)
+                                  void onUpdateStatus(req.request_id, targetStatus)
                                 }
                                 className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 transition hover:border-indigo-300 hover:text-indigo-700 dark:hover:border-indigo-700 dark:hover:text-indigo-300 disabled:opacity-50"
                               >

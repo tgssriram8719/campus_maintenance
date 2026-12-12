@@ -1,5 +1,5 @@
-import { MaintenanceDashboard } from "@/components/MaintenanceDashboard";
+import { OverviewPortal } from "@/components/OverviewPortal";
 
 export default function Home() {
-  return <MaintenanceDashboard />;
+  return <OverviewPortal />;
 }
